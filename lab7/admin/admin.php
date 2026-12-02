@@ -57,12 +57,51 @@
         </section>
         <?php
     }
+    function ListaPodstron(PDO $pdo): void
+{
+    $stmt = $pdo->query('SELECT id, alias, page_title, status FROM page_list ORDER BY id ASC');
+    ?>
+    <section>
+        <h2>Lista podstron</h2>
+        <p><a href="admin.php?akcja=dodaj">Nowa podstrona</a> | <a href="../index.php">Wróć do sklepu </a> </p>
+        <table class="tabela-cms">
+            <thead>
+                <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Alias</th>
+                    <th scope="col">Tytuł</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Akcje</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php while ($wiersz = $stmt->fetch(PDO::FETCH_ASSOC)):?>
+                    <?php
+                    $id=(int)$wiersz['id'];
+                    $alias = htmlspecialchars($wiersz['alias'],ENT_QUOTES,'UTF-8');
+                    $tytul = htmlspecialchars($wiersz['page_title'],ENT_QUOTES,'UTF-8');
+                    $status = ((int)$wiersz['status']===1) ? 'Opublikowana (1)' : 'Szkic (0)'; ?>
+                    <tr>
+                        <td><?php echo $id;?></td>
+                        <td><?php echo $alias;?></td>
+                        <td><?php echo $tytul;?></td>
+                        <td><?php echo $status;?></td>
+                        <td> <a href="admin.php?akcja=edytuj&amp;id=<?php echo $id; ?>">Edytuj</a> | <a href="admin.php?akcja=usun&amp;id=<?php echo $id; ?>">Usuń</a></td>
+                    </tr>
+                    <?php endwhile; ?>
+                </tbody>
+                </table>
+                </section>
+                <?php
+}
 $kodStatusu = 200;
 $komunikatBledu = '';
 $komunikatSukcesu = '';
 $pdoAdmin = null;
 $adminLogin = '';
 $adminPassHash = '';
+$dozwoloneAkcje = ['lista', 'dodaj', 'edytuj', 'usun'];
+$akcja = 'lista';
 
 if (isset($_GET['msg']) && is_string($_GET['msg'])) {
     if ($_GET['msg'] === 'zalogowano') {
@@ -114,6 +153,16 @@ try {
                     $kodStatusu =403;
                     $komunikatBledu = 'Brak uprawnień do wykonania tej operacji.';
                 }
+        }
+    }else{
+        if(isset($_GET['akcja'])){
+            if(is_string($_GET['akcja']) && in_array($_GET['akcja'],$dozwoloneAkcje,true)){
+                $akcja=$_GET['akcja'];
+            }else{
+                http_response_code(400);
+                $kodStatusu=400;
+                $komunikatBledu="Nieznana akcja";
+            }
         }
     }
 } catch (Throwable $e){
@@ -168,10 +217,20 @@ try {
         <?php elseif (!czyZalogowany()): ?>
             <?php FormularzLogowania($komunikatBledu); ?>
         <?php else: ?>
-            <section>
-                <h2>Jesteś zalogowany jako administrator</h2>
-                <p>Sesja działa poprawnie. W kolejnym kroku dodamy tutaj listę podstron.</p>
-            </section>
+            <?php
+                try{
+                    switch($akcja){
+                        case 'lista':
+                            default:
+                            ListaPodstron($pdoAdmin);
+                            break;
+                    }
+                } catch (Throwable $e){
+                    zapiszLogBledu($e);
+                    http_response_code(500);
+                    echo '<p role="alert">Wystąpił błąd serwera. </p>';
+                }
+                ?>
         <?php endif; ?>
     </main>
     <footer>

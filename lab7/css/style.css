@@ -167,3 +167,62 @@ button:hover {
 [hidden] {
     display: none !important;
 }
+
+.formularz-cms {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 720px;
+    padding: 16px;
+    border: 1px solid var(--kolor-ramki);
+    border-radius: 8px;
+    background-color: var(--kolor-elementow);
+}
+
+.formularz-cms label {
+    font-weight: bold;
+}
+
+.formularz-cms input[type="text"],
+.formularz-cms input[type="password"],
+.formularz-cms textarea {
+    padding: 8px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 1rem;
+}
+
+.formularz-cms textarea {
+    min-height: 220px;
+    font-family: Consolas, Monaco, monospace;
+}
+
+.formularz-cms input:focus-visible,
+.formularz-cms textarea:focus-visible {
+    outline: 3px solid var(--kolor-fokusu);
+    outline-offset: 2px;
+}
+
+.formularz-cms .pole-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.formularz-cms .pole-checkbox input[type="checkbox"] {
+    width: auto;
+}
+
+.tabela-cms {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    background-color: var(--kolor-elementow);
+}
+
+.tabela-cms th,
+.tabela-cms td {
+    padding: 8px 10px;
+    border: 1px solid var(--kolor-ramki);
+    text-align: left;
+}

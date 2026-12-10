@@ -197,3 +197,103 @@ function WyslijMailKontakt(array $konfiguracjaMail): array
         ];
     }
 }
+
+function zapiszLogResetu(Throwable $e): void
+{
+    $katalogLogow = __DIR__ . '/logs';
+    if (!is_dir($katalogLogow)) {
+        mkdir($katalogLogow, 0750, true);
+    }
+    $wpis = '[' . date('Y-m-d H:i:s') . '] [RESET] ' . get_class($e) . ': ' . $e->getMessage() . PHP_EOL;
+    error_log($wpis, 3, $katalogLogow . '/app.log');
+}
+
+function PrzypomnijHaslo(PDO $pdoAuth, array $konfiguracjaMail): array
+{
+    $rawEmail = $_POST['email'] ?? null;
+    $wartosciFormularza = [
+        'email' => is_string($rawEmail) ? $rawEmail : '',
+    ];
+
+    $tokenPost = $_POST['csrf_token'] ?? null;
+    $tokenSesja = $_SESSION['csrf_reset'] ?? null;
+    if (!is_string($tokenPost) || !is_string($tokenSesja) || $tokenSesja === '' || !hash_equals($tokenSesja, $tokenPost)) {
+        http_response_code(403);
+        return [
+            'blad' => 'Nieprawidłowy lub brakujący token CSRF.',
+            'wartosci' => $wartosciFormularza,
+        ];
+    }
+
+    $ostatniaProba = $_SESSION['ostatnia_proba_reset'] ?? null;
+    if (is_int($ostatniaProba) && (time() - $ostatniaProba) < 30) {
+        http_response_code(429);
+        return [
+            'blad' => 'Zbyt wiele prób. Odczekaj 30 sekund przed kolejną próbą.',
+            'wartosci' => $wartosciFormularza,
+        ];
+    }
+
+    if (!is_string($rawEmail)) {
+        http_response_code(400);
+        return [
+            'blad' => 'Nieprawidłowy format adresu e-mail.',
+            'wartosci' => $wartosciFormularza,
+        ];
+    }
+
+    $email = trim($rawEmail);
+    $wartosciFormularza['email'] = $email;
+
+    if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        http_response_code(400);
+        return [
+            'blad' => 'Podaj poprawny adres e-mail.',
+            'wartosci' => $wartosciFormularza,
+        ];
+    }
+
+    $_SESSION['ostatnia_proba_reset'] = time();
+
+    try {
+        $stmt = $pdoAuth->prepare('SELECT id, email FROM admin_accounts WHERE email = :email LIMIT 1');
+        $stmt->execute([':email' => $email]);
+        $konto = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($konto !== false) {
+            $token = bin2hex(random_bytes(32));
+            $tokenHash = hash('sha256', $token);
+
+            $stmtUpdate = $pdoAuth->prepare(
+                'UPDATE admin_accounts
+                 SET reset_token_hash = :token_hash,
+                     reset_expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)
+                 WHERE id = :id'
+            );
+            $stmtUpdate->execute([
+                ':token_hash' => $tokenHash,
+                ':id' => (int)$konto['id'],
+            ]);
+
+            $adresBazowy = rtrim((string)$konfiguracjaMail['base_url'], '/');
+            $linkResetu = $adresBazowy . '/reset_hasla.php?token=' . $token;
+
+            $trescWiadomosci = "Otrzymaliśmy prośbę o ustawienie nowego hasła do panelu CMS.\n\n"
+                . "Aby ustawić nowe hasło, otwórz poniższy link (ważny przez 15 minut):\n"
+                . "{$linkResetu}\n\n"
+                . "Jeśli to nie Ty wysłałeś prośbę, zignoruj tę wiadomość.";
+
+            wyslijMailSmtp(
+                $konfiguracjaMail,
+                (string)$konto['email'],
+                'Reset hasła do panelu CMS',
+                $trescWiadomosci
+            );
+        }
+    } catch (Throwable $e) {
+        zapiszLogResetu($e);
+    }
+
+    header('Location: reset_hasla.php?wyslano=1', true, 303);
+    exit;
+}

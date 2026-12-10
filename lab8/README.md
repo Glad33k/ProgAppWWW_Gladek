@@ -1,53 +1,79 @@
-# Sklep z piłkami — Laboratorium 8 (`sklep-pilkarski-v1.7`)
+# Sklep z piłkami (`sklep-pilkarski-v1.7`) — Laboratorium 8
 
-## Przebieg kontaktu i resetu hasła (projekt i obsługa błędów)
-
-### 1. Formularz kontaktowy (`index.php?idp=kontakt` + `contact.php`)
-1. **Wyświetlenie (`GET index.php?idp=kontakt`)**:
-   - `index.php` pobiera opublikowaną podstronę `kontakt` (`status = 1`) przez publiczne połączenie PDO (`$pdo`) i wywołuje `PokazKontakt()`.
-   - W sesji generowany jest token `$_SESSION['csrf_kontakt']` (`bin2hex(random_bytes(32))`).
-   - Jeśli w adresie znajduje się parametr `wyslano=1` (po przekierowaniu `303`), wyświetlany jest komunikat potwierdzający przyjęcie wiadomości.
-2. **Wysłanie (`POST index.php?idp=kontakt` -> `WyslijMailKontakt()`)**:
-   - **Weryfikacja CSRF**: porównanie `$_POST['csrf_token']` z `$_SESSION['csrf_kontakt']` przez `hash_equals()`. Brak lub niezgodność -> **HTTP 403**.
-   - **Limit czasowy w sesji**: sprawdzenie `$_SESSION['ostatnia_proba_kontakt']`. Jeśli od poprzedniej poprawnej wysyłki minęło mniej niż 30 sekund -> **HTTP 429**.
-   - **Walidacja danych wejściowych**: odrzucenie wartości niebędących tekstami (np. tablic), przycięcie białych znaków (`trim()`), weryfikacja adresu e-mail (`FILTER_VALIDATE_EMAIL`), długości tematu (`3–120` znaków UTF-8) oraz treści (`10–2000` znaków UTF-8). Błąd walidacji -> **HTTP 400** oraz ponowne wyświetlenie formularza z wartościami zakodowanymi przez `htmlspecialchars()`.
-   - **Wysyłka SMTP (`wyslijMailSmtp()`)**: `From` i `To` pobierane są z `cfg_mail.php`, adres nadawcy z formularza trafia wyłącznie do nagłówka `Reply-To`, temat klienta umieszczany jest w treści wiadomości UTF-8, a nagłówek wiadomości otrzymuje stały temat.
-   - **Wynik SMTP**:
-     - Sukces -> zapis znacznika czasu próby w sesji, przekierowanie **HTTP 303** na `index.php?idp=kontakt&wyslano=1` (wzorzec PRG — odświeżenie `F5` wykonuje `GET` bez ponownej wysyłki).
-     - Awaria połączenia z serwerem SMTP -> zapis błędu w `logs/app.log` (bez treści wiadomości) i odpowiedź **HTTP 503** z ogólnym komunikatem.
-
-### 2. Reset hasła administratora (`reset_hasla.php` + `contact.php` + `admin/admin.php`)
-1. **Prośba o link (`GET` / `POST reset_hasla.php` -> `PrzypomnijHaslo()`)**:
-   - Na stronie ustawiane są nagłówki `Cache-Control: no-store` oraz `Referrer-Policy: no-referrer`.
-   - Przy `POST` sprawdzany jest token `$_SESSION['csrf_reset']` (**HTTP 403** przy błędzie), osobny 30-sekundowy limit w sesji `$_SESSION['ostatnia_proba_reset']` (**HTTP 429** przy zbyt szybkiej próbie) oraz poprawność formatu e-mail (**HTTP 400** przy błędzie).
-   - Po przejściu walidacji system szuka konta w tabeli `admin_accounts` po kolumnie `email` przez połączenie `$pdoAuth`.
-   - Jeśli konto istnieje: losowany jest 32-bajtowy token (`bin2hex(random_bytes(32))`), w bazie zapisywany jest jego skrót `SHA-256` (`reset_token_hash`) oraz termin ważności `UTC_TIMESTAMP() + 15 minut` (`reset_expires_at`), co nadpisuje ewentualny poprzedni kod. Na adres z konta wysyłany jest link `reset_hasla.php?token=KOD` (bez hasła w treści).
-   - Zarówno dla znanego, jak i nieznanego adresu (oraz w przypadku awarii SMTP zapisywanej wyłącznie do `logs/app.log` bez treści i linku) następuje przekierowanie **HTTP 303** na `reset_hasla.php?wyslano=1`, a po `GET` wyświetlany jest zawsze ten sam komunikat: *„Jeśli adres należy do konta, sprawdź skrzynkę”* (ochrona przed enumeracją kont).
-2. **Formularz nowego hasła (`GET reset_hasla.php?token=KOD`)**:
-   - Weryfikowany jest format parametru `token` (dokładnie 64 znaki szesnastkowe) oraz istnienie rekordu w `admin_accounts` ze zgodnym `reset_token_hash` i `reset_expires_at > UTC_TIMESTAMP()`.
-   - Żądanie `GET` nie modyfikuje bazy i nie zużywa linku. Wyświetla formularz z dwoma polami hasła wysyłany metodą `POST` na `reset_hasla.php` (bez tokenu w adresie URL).
-   - Niepoprawny, zużyty lub wygasły token -> **HTTP 400**.
-3. **Zapis nowego hasła i unieważnienie starych sesji (`POST reset_hasla.php`)**:
-   - Sprawdzany jest token CSRF (**HTTP 403**), format kodu (64 znaki hex -> **HTTP 400**), zgodność obu pól hasła oraz długość hasła: minimum 12 znaków UTF-8 i maksimum 72 bajty (**HTTP 400**).
-   - Wykonywane jest pojedyncze, atomowe zapytanie `UPDATE` w `admin_accounts`, które ustawia nowy `password_hash` (`PASSWORD_DEFAULT`), zeruje `reset_token_hash = NULL` i `reset_expires_at = NULL` oraz zwiększa `session_version = session_version + 1` pod warunkiem zgodności `reset_token_hash` i `reset_expires_at > UTC_TIMESTAMP()`.
-   - Tylko `rowCount() === 1` oznacza sukces i przekierowuje **HTTP 303** do `admin/admin.php?msg=haslo_zmienione`. W przeciwnym razie zwracany jest kod **HTTP 400**.
-   - Każde chronione żądanie w `admin/admin.php` porównuje `$_SESSION['admin_session_version']` z wartością w bazie. Zmiana `session_version` usuwa wyłącznie zmienne sesji panelu, odbierając dostęp starym sesjom CMS przy zachowaniu reszty danych sesji (np. wyboru produktu w `lab4.php`).
+Rozbudowa systemu CMS o obsługę poczty SMTP (`PHPMailer` + `Mailpit`), publiczny formularz kontaktowy z ochroną CSRF i limitem wysyłki, przeniesienie konta administratora do bazy danych z rozdzieleniem uprawnień PDO oraz bezpieczny, jednorazowy reset hasła przez link.
 
 ---
 
-## Połączenia PDO i separacja uprawnień
+## 1. Uruchomienie środowiska i serwera pocztowego Mailpit
 
-1. **`$pdo` (`cfg.php`)** — połączenie części publicznej sklepu (`sklep_user`). Posiada wyłącznie uprawnienie `SELECT` do tabeli `moja_strona.page_list`. Odpowiada za odczyt opublikowanych podstron (`status = 1`) w `index.php` i `showpage.php`.
-2. **`$pdoAdmin` (`admin/cfg_admin.php`)** — połączenie panelu administracyjnego treści (`sklep_admin`). Posiada uprawnienia `SELECT, INSERT, UPDATE, DELETE` do tabeli `moja_strona.page_list`. Odpowiada za przeglądanie, dodawanie, edycję i usuwanie podstron w `admin/admin.php`.
-3. **`$pdoAuth` (`cfg_auth.php`)** — wydzielone połączenie uwierzytelniania i resetu hasła (`sklep_auth`). Posiada wyłącznie uprawnienia `SELECT, UPDATE` do tabeli `moja_strona.admin_accounts`. Odpowiada za logowanie, weryfikację `session_version` w `admin/admin.php` oraz generowanie i realizację tokenu resetu hasła w `reset_hasla.php`.
-
----
-
-## Instrukcja odtworzenia środowiska
-
-### 1. Uruchomienie serwera lokalnego i Mailpit
-1. Skopiuj katalog `lab7` jako `C:\xampp\htdocs\lab8`.
-2. W panelu sterowania XAMPP uruchom usługi **Apache** oraz **MySQL**.
-3. W terminalu uruchom lokalny serwer testowy poczty **Mailpit** (bez przekazywania poczty na zewnątrz):
+1. W **XAMPP Control Panel** uruchom usługi **Apache** oraz **MySQL**.
+2. Uruchom lokalny serwer testowy poczty **Mailpit** (`mailpit.exe`):
+   - Serwer SMTP nasłuchuje pod adresem `127.0.0.1:1025` (bez uwierzytelniania i bez TLS).
+   - Interfejs WWW do podglądu odebranych wiadomości dostępny jest pod adresem `http://127.0.0.1:8025`.
    ```bash
    mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025
+   ```
+---
+
+## 2. Instalacja zależności (Composer)
+
+W katalogu głównym projektu (`lab8/`) zainstaluj biblioteki zdefiniowane w `composer.json` i `composer.lock` (`phpmailer/phpmailer` oraz `ezyang/htmlpurifier`):
+
+```bash
+composer install
+```
+
+*(Lokalny skrypt `vendor/jquery-4.0.0.min.js` pozostaje w repozytorium niezależnie od katalogu pakietów Composera).*
+
+---
+
+## 3. Odtworzenie bazy danych i plików konfiguracyjnych
+
+1. W **phpMyAdmin** utwórz bazę danych **`moja_strona_lab8`** z kodowaniem `utf8mb4_unicode_ci`.
+2. Zaimportuj kolejno dwa skrypty SQL z katalogu `sql/`:
+   - `sql/seed.sql` — tworzy tabelę `page_list` oraz wypełnia ją podstronami startowymi (w tym opublikowaną stroną `kontakt` ze statusem `1` oraz przykładowym szkicem ze statusem `0`).
+   - `sql/08_admin.sql` — tworzy tabelę `admin_accounts` w kodowaniu `utf8mb4` (pola resetu `reset_token_hash` i `reset_expires_at` dopuszczają `NULL`).
+3. Utwórz w MySQL trzech dedykowanych użytkowników zgodnie z zasadą najmniejszych uprawnień:
+   - `sklep_user` — wyłącznie `SELECT` na `moja_strona_lab8.page_list`
+   - `sklep_admin` — `SELECT, INSERT, UPDATE, DELETE` na `moja_strona_lab8.page_list`
+   - `sklep_auth` — wyłącznie `SELECT, UPDATE` na `moja_strona_lab8.admin_accounts`
+4. Skopiuj szablony konfiguracyjne i uzupełnij lokalne dane dostępowe (pliki docelowe są wykluczone z repozytorium w `.gitignore`):
+   - `cfg.example.php` -> `cfg.php`
+   - `cfg_mail.example.php` -> `cfg_mail.php`
+   - `cfg_auth.example.php` -> `cfg_auth.php`
+   - `admin/cfg_admin.example.php` -> `admin/cfg_admin.php`
+
+---
+
+## 4. Założenie konta administratora w bazie danych
+
+1. Wygeneruj lokalnie skrót wybranego hasła w terminalu PHP (nie zapisuj wygenerowanego skrótu w repozytorium):
+   ```bash
+   php -r "echo password_hash('WYBRANE_HASLO_ADMINA', PASSWORD_DEFAULT) . PHP_EOL;"
+   ```
+2. Dodaj rekord administratora do tabeli `admin_accounts`, podstawiając wygenerowany skrót:
+   ```sql
+   INSERT INTO admin_accounts (login, email, password_hash)
+   VALUES ('admin', 'admin@sklep.test', '<WYGENEROWANY_SKROT_HASLA>');
+   ```
+
+---
+
+## 5. Połączenia PDO, wspólna funkcja SMTP i jednorazowość linku
+
+### Rozdzielenie połączeń PDO
+* **`$pdo` (`cfg.php`, użytkownik `sklep_user`)** — odczytuje opublikowane podstrony (`SELECT` na `page_list` gdzie `status = 1`) w publicznej części serwisu (`index.php`, `showpage.php`). * **`$pdoAdmin` (`admin/cfg_admin.php`, użytkownik `sklep_admin`)** — zarządza treścią podstron (`SELECT, INSERT, UPDATE, DELETE` na `page_list`) w panelu CMS (`admin/admin.php`).
+* **`$pdoAuth` (`cfg_auth.php`, użytkownik `sklep_auth`)** — obsługuje wyłącznie konto administratora, weryfikację `session_version` oraz proces resetu hasła (`SELECT, UPDATE` na `admin_accounts` w `admin/admin.php`, `contact.php` oraz `reset_hasla.php`).  ### Wspólna wysyłka SMTP i jednorazowy reset hasła * **`wyslijMailSmtp()` (`contact.php`)** — wspólna funkcja wysyłająca wiadomości tekstowe UTF-8 przez PHPMailer i lokalny serwer SMTP z konfiguracji `cfg_mail.php`, wykorzystywana przez formularz kontaktowy (`WyslijMailKontakt()`), przypomnienie hasła (`PrzypomnijHaslo()`) oraz gotowa do użycia w kolejnych powiadomieniach sklepu. * **Jednorazowe użycie linku (`reset_hasla.php`)** — wejście metodą `GET` jedynie sprawdza ważność skrótu SHA-256 bez jego zużycia. Dopiero wysłanie formularza `POST` wykonuje pojedyncze zapytanie `UPDATE` na `$pdoAuth`, które jednocześnie zapisuje nowy `password_hash`, zeruje `reset_token_hash = NULL` i `reset_expires_at = NULL` oraz zwiększa `session_version` o `1` pod warunkiem `WHERE reset_token_hash = :token_hash AND reset_expires_at > UTC_TIMESTAMP()`. Sprawdzenie `$stmtUpdate->rowCount() === 1` gwarantuje, że wyłącznie pierwsze żądanie zakończy się sukcesem (`303`), a każda kolejna próba zwróci `400`.
+
+---
+
+## 6. Scenariusze i wyniki prób weryfikacyjnych
+
+| Próba | Kroki wykonania | Oczekiwany wynik | Rzeczywisty wynik |
+| :--- | :--- | :--- | :--- |
+| **Kontakt i odświeżenie** | 1. Otwórz `index.php?idp=kontakt` z włączoną zakładką **Sieć (Network)**.<br>2. Wypełnij poprawny adres e-mail, temat oraz treść zawierającą polskie znaki (`ą, ć, ę, ł, ń, ó, ś, ź, ż`) i wyślij formularz (`POST`).<br>3. Sprawdź odebraną wiadomość w Mailpit, a następnie odśwież stronę klawiszem `F5`. | 1. `POST` zwraca `303 See Other`, po czym następuje żądanie `GET` (`200 OK`) z komunikatem potwierdzenia.<br>2. W Mailpit widnieje 1 wiadomość UTF-8 z `From` i `To` z konfiguracji, `Reply-To` klienta oraz stałym tematem w nagłówku.<br>3. Odświeżenie (`F5`) wykonuje wyłącznie `GET` i nie wysyła drugiej wiadomości. | **Zgodny z oczekiwanym.** W panelu Sieć zarejestrowano sekwencję `POST 303` -> `GET 200`, Mailpit odebrał 1 wiadomość UTF-8 z poprawnymi nagłówkami i polskimi znakami, a odświeżenie nie ponowiło wysyłki. |
+| **Błędy i awaria poczty** | 1. Wyślij formularz kontaktowy ponownie przed upływem 30 sekund.<br>2. Po odczekaniu 30 s wyślij błędny e-mail lub puste/za krótkie pole.<br>3. Usuń lub zmień wartość `csrf_token` w DevTools i wyślij formularz.<br>4. Zatrzymaj Mailpit i po upływie 30 s wyślij poprawne dane kontaktowe. | 1. Zbyt szybka kolejna wysyłka zwraca `429`.<br>2. Błędny e-mail lub puste pole zwraca `400` i zachowuje zakodowane wartości w polach.<br>3. Brak lub błąd tokenu CSRF zwraca `403`.<br>4. Przy wyłączonym Mailpit, po upływie limitu, kontakt zwraca `503` i ogólny komunikat. | **Zgodny z oczekiwanym.** Poszczególne próby zwróciły odpowiednio kody `429`, `400`, `403` oraz `503` po zatrzymaniu usługi Mailpit (szczegół błędu trafił wyłącznie do `logs/app.log`). |
+| **Prośba o link** | 1. Otwórz `reset_hasla.php` i wyślij adres e-mail nienależący do konta.<br>2. Odczekaj 30 s i wyślij adres e-mail zapisany przy koncie administratora w `admin_accounts`.<br>3. Sprawdź kody w panelu Sieć, skrzynkę Mailpit oraz zawartość tabeli `admin_accounts`. | 1. Znany i nieznany adres zwracają `POST 303` -> `GET 200` oraz ten sam komunikat: *„Jeśli adres należy do konta, sprawdź skrzynkę”*.<br>2. Mailpit odbiera link `reset_hasla.php?token=...` tylko dla istniejącego konta; wiadomość nie zawiera hasła.<br>3. W bazie zapisany jest 64-znakowy skrót SHA-256 kodu oraz termin ważności w UTC (+15 min). | **Zgodny z oczekiwanym.** Dla obu adresów zwrócono `303` -> `200` i identyczny komunikat, Mailpit odebrał wiadomość z linkiem (bez hasła) wyłącznie dla konta z bazy, a w `admin_accounts` zapisano skrót SHA-256 i `reset_expires_at` w UTC. |
+| **Zmiana hasła i sesja** | 1. Zaloguj się do `admin/admin.php` w oknie A i wybierz produkt w `lab4.php`.<br>2. Otwórz link z Mailpit w oknie B metodą `GET` dwa razy pod rząd.<br>3. Wpisz i zapisz nowe hasło (min. 12 znaków, maks. 72 bajty).<br>4. Przetestuj logowanie starym i nowym hasłem oraz odśwież okno A. | 1. Dwa wejścia przez `GET` nie zużywają linku i pokazują formularz nowego hasła.<br>2. Zapis przekierowuje `303` do logowania, czyści pola resetu do `NULL` i zwiększa `session_version` o `1`.<br>3. Stare hasło jest odrzucane (`401`), nowe pozwala się zalogować.<br>4. Sesja sprzed resetu (okno A) traci dostęp do CMS, ale zachowuje wybór produktu w `lab4.php`. | **Zgodny z oczekiwanym.** Dwa żądania `GET` nie zużyły tokenu; po zapisie nowego hasła nastąpiło przekierowanie `303`, stare hasło zwróciło `401`, nowe zalogowało do panelu, a okno A utraciło dostęp do CMS przy zachowaniu wyboru produktu. |
+| **Ważność linku** | 1. Otwórz ponownie użyty wcześniej link resetu.<br>2. Wygeneruj nowy link resetu i otwórz poprzedni.<br>3. Dla aktywnego tokenu ustaw w bazie `reset_expires_at` na czas przeszły i spróbuj otworzyć link oraz zapisać nowe hasło. | 1. Użyty link zwraca `400`.<br>2. Zastąpiony przez nową prośbę link zwraca `400`.<br>3. Wygasły link zwraca `400` i nie zmienia hasła w bazie. | **Zgodny z oczekiwanym.** Próby użycia linku zużytego, zastąpionego nowym oraz wygasłego w UTC zwróciły kod `400` i nie zmodyfikowały `password_hash`. |
+| **Funkcje z poprzednich zajęć** | 1. Zaloguj się do `admin/admin.php`, edytuj podstronę i zapisz ją jako szkic (`status = 0`), a następnie przywróć pierwotny stan.<br>2. Sprawdź działanie katalogu PHP (`lab4.php`), podstrony z filmami oraz skryptów JS/AJAX. | 1. Panel poprawnie zapisuje zmiany w `page_list`.<br>2. Szkic (`status = 0`) jest ukryty w menu i zwraca `404` przy bezpośrednim wywołaniu.<br>3. Katalog produktów, osadzone filmy oraz JS/AJAX działają poprawnie; dane testowe są przywrócone. | **Zgodny z oczekiwanym.** Zapis podstron w CMS działa poprawnie, szkic ze statusem `0` pozostaje ukryty (`404`), katalog, filmy i funkcje JS/AJAX działają bez błędów, a dane startowe przywrócono. |

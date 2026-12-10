@@ -226,3 +226,30 @@ button:hover {
     border: 1px solid var(--kolor-ramki);
     text-align: left;
 }
+
+.formularz-cms > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.formularz-cms button,
+.formularz-cms div a {
+    display: inline-block;
+    padding: 8px 14px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background-color: #1f2421;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 1rem;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.formularz-cms button:hover,
+.formularz-cms div a:hover {
+    opacity: 0.85;
+}

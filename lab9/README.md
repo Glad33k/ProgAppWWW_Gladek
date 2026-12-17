@@ -159,3 +159,38 @@ W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reg
 * Zwykły tekst w HTML jest kodowany przez `htmlspecialchars()`, a treść HTML edytowana w CMS jest oczyszczana przez HTML Purifier (`oczyscHtml()`).
 * W formularzu kontaktowym pola `From` i `To` pochodzą z `cfg_mail.php`, a zwalidowany e-mail klienta trafia wyłącznie do nagłówka `Reply-To`.
 * Otwarcie linku resetującego metodą `GET` tylko sprawdza format i ważność tokenu (zapytanie `SELECT`) i go nie zużywa; token jest unieważniany dopiero pojedynczym zapytaniem `UPDATE` przy żądaniu `POST`.
+
+---
+
+## 10. Analiza zapytań i użycia LIMIT (Zadanie 4)
+
+### 10.1. Trzy wybrane zapytania z kodu
+
+| Zapytanie | Plik | Treść SQL | Ile wierszy ma zwracać / zmieniać | Co to zapewnia |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pobranie strony po aliasie** | `showpage.php` | `SELECT id, page_title, page_content FROM page_list WHERE alias = :alias AND status = 1 LIMIT 1` | 0 lub 1 wiersz | Porównanie równością po kolumnie `alias` objętej indeksem unikalnym (`UNIQUE KEY alias`) może wskazać najwyżej jeden wiersz; warunek `status = 1` odfiltrowuje szkice, a `LIMIT 1` ogranicza wynik do jednego wiersza. |
+| **Lista stron w menu** | `index.php` | `SELECT alias, page_title FROM page_list WHERE status = 1 ORDER BY id` | Wszystkie opublikowane wiersze (0 lub więcej) | Warunek `WHERE status = 1` wybiera wyłącznie opublikowane strony; brak `LIMIT` zachowuje pełną listę pozycji w menu, a `ORDER BY id` zapewnia stałą kolejność wyświetlania według klucza głównego. |
+| **Zapis edycji podstrony po ID** | `admin/admin.php` | `UPDATE page_list SET page_title = :page_title, page_content = :page_content, status = :status WHERE id = :id` | 0 lub 1 wiersz | Warunek `WHERE id = :id` z porównaniem równością po kluczu głównym (`PRIMARY KEY (id)`) wskazuje najwyżej jeden konkretny rekord do aktualizacji. |
+
+### 10.2. Plan wykonania `EXPLAIN` (odczyt opublikowanej strony po aliasie)
+
+Wykonane zapytanie:
+
+```sql
+EXPLAIN SELECT id, page_title, page_content
+FROM page_list
+WHERE alias = 'filmy' AND status = 1
+LIMIT 1;
+```
+
+Wynik z phpMyAdmin (baza `moja_strona_lab9`):
+
+| id | select_type | table | type | possible_keys | key | key_len | ref | rows | Extra |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | SIMPLE | page_list | const | alias | alias | 82 | const | 1 | *(puste)* |
+
+**Wnioski:**
+* Wartość w kolumnie **`key`** to **`alias`**.
+* Baza wybrała unikalny indeks `UNIQUE KEY alias` na kolumnie `alias` w tabeli `page_list`.
+* Wartość `type = const` oraz `rows = 1` potwierdzają, że dzięki unikalności kolumny `alias` baza odnajduje bezpośrednio jeden wiersz po stałej wartości `'filmy'` (`ref = const`), bez skanowania całej tabeli.
+* Wartość `key_len = 82` wynika z definicji kolumny `varchar(20) NOT NULL` w kodowaniu `utf8mb4` (20 × 4 bajty + 2 bajty na długość tekstu).

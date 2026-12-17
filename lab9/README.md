@@ -200,21 +200,21 @@ Wynik z phpMyAdmin (baza `moja_strona_lab9`):
 ## 11. Odpowiedzialność plików (Zadanie 5)
 
 * **Widok (publiczny, katalog, zasoby):**
-  * `index.php` — punkt wejścia dla publicznych podstron, sprawdza alias `idp`, renderuje menu i treść podstrony (lub błędy `404`/`500`).
-  * `lab4.php` — widok i obsługa katalogu PHP (filtrowanie i zapis wyboru w sesji).
-  * `includes/naglowek.php` — wspólny nagłówek dołączany w `lab4.php`.
-  * `includes/produkty.php` — dane produktów wykorzystywane przez `lab4.php`.
-  * `status.php` — prosty punkt końcowy AJAX zwracający tekst `PHP działa`.
-  * `css/style.css`, `css/lab3.css` — style CSS; `js/main.js`, `js/lab3.js`, `vendor/jquery-4.0.0.min.js` — skrypty JavaScript; `img/ball.png`, `img/baseball.png`, `img/tennis.png` — obrazy produktów.
+  * `index.php` - punkt wejścia dla publicznych podstron, sprawdza alias `idp`, renderuje menu i treść podstrony (lub błędy `404`/`500`).
+  * `lab4.php` - widok i obsługa katalogu PHP (filtrowanie i zapis wyboru w sesji).
+  * `includes/naglowek.php` - wspólny nagłówek dołączany w `lab4.php`.
+  * `includes/produkty.php` - dane produktów wykorzystywane przez `lab4.php`.
+  * `status.php` - prosty punkt końcowy AJAX zwracający tekst `PHP działa`.
+  * `css/style.css`, `css/lab3.css` - style CSS; `js/main.js`, `js/lab3.js`, `vendor/jquery-4.0.0.min.js` - skrypty JavaScript; `img/ball.png`, `img/baseball.png`, `img/tennis.png` - obrazy produktów.
 * **Dostęp do bazy danych:**
-  * `cfg.php` — lokalne połączenie `$pdo` (`sklep_user`, tylko `SELECT` na `page_list`; wykluczone w `.gitignore`).
-  * `admin/cfg_admin.php` — lokalne połączenie `$pdoAdmin` (`sklep_admin`, `SELECT, INSERT, UPDATE, DELETE` na `page_list`; wykluczone w `.gitignore`).
-  * `cfg_auth.php` — lokalne połączenie `$pdoAuth` (`sklep_auth`, `SELECT, UPDATE` na `admin_accounts`; wykluczone w `.gitignore`).
-  * `showpage.php` — funkcja `PokazPodstrone()` pobierająca z `page_list` opublikowaną stronę po aliasie.
-  * `sql/schema.sql`, `sql/seed.sql`, `sql/08_admin.sql` — skrypty tworzące strukturę tabel i dane startowe.
+  * `cfg.php` - lokalne połączenie `$pdo` (`sklep_user`, tylko `SELECT` na `page_list`; wykluczone w `.gitignore`).
+  * `admin/cfg_admin.php` - lokalne połączenie `$pdoAdmin` (`sklep_admin`, `SELECT, INSERT, UPDATE, DELETE` na `page_list`; wykluczone w `.gitignore`).
+  * `cfg_auth.php` - lokalne połączenie `$pdoAuth` (`sklep_auth`, `SELECT, UPDATE` na `admin_accounts`; wykluczone w `.gitignore`).
+  * `showpage.php` - funkcja `PokazPodstrone()` pobierająca z `page_list` opublikowaną stronę po aliasie.
+  * `sql/schema.sql`, `sql/seed.sql`, `sql/08_admin.sql` - skrypty tworzące strukturę tabel i dane startowe.
 * **Panel administratora i dostęp:**
-  * `admin/admin.php` — logowanie i wylogowanie, weryfikacja sesji i `session_version`, ochrona CSRF, oczyszczanie HTML przez HTML Purifier oraz operacje listy, dodawania, edycji i usuwania podstron.
-  * `reset_hasla.php` — obsługa formularza prośby o link resetujący oraz jednorazowego ustawienia nowego hasła.
+  * `admin/admin.php` - logowanie i wylogowanie, weryfikacja sesji i `session_version`, ochrona CSRF, oczyszczanie HTML przez HTML Purifier oraz operacje listy, dodawania, edycji i usuwania podstron.
+  * `reset_hasla.php` - obsługa formularza prośby o link resetujący oraz jednorazowego ustawienia nowego hasła.
 * **Wysyłka poczty:**
-  * `cfg_mail.php` — lokalna konfiguracja SMTP (host, port, adresy nadawcy i odbiorcy oraz `base_url`; wykluczone w `.gitignore`).
-  * `contact.php` — wspólna wysyłka SMTP (`wyslijMailSmtp()`), formularz kontaktowy (`PokazKontakt()`, `walidujDaneKontaktu()`, `WyslijMailKontakt()`) oraz wysyłka linku resetującego (`PrzypomnijHaslo()`).
+  * `cfg_mail.php` - lokalna konfiguracja SMTP (host, port, adresy nadawcy i odbiorcy oraz `base_url`; wykluczone w `.gitignore`).
+  * `contact.php` - wspólna wysyłka SMTP (`wyslijMailSmtp()`), formularz kontaktowy (`PokazKontakt()`, `walidujDaneKontaktu()`, `WyslijMailKontakt()`) oraz wysyłka linku resetującego (`PrzypomnijHaslo()`).

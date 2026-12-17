@@ -34,40 +34,40 @@
     }
 
     /**
- * Sprawdza, czy administrator jest zalogowany i czy session_version w sesji zgadza się z bazą danych.
- *
- * Skutek uboczny: przy nieprawidłowych danych sesji lub niezgodnej wersji sesji czyści wyłącznie
- * stan logowania panelu (nie usuwa wyboru produktu z lab4.php) oraz generuje nowy token CSRF panelu.
- *
- * @param PDO $pdoAuth Połączenie PDO do tabeli admin_accounts.
- * @return bool Zwraca true, gdy sesja administratora jest aktywna i zgodna z bazą; w przeciwnym razie false.
- */
+    * Sprawdza, czy administrator jest zalogowany i czy session_version w sesji zgadza się z bazą danych.
+    *
+    * Skutek uboczny: przy nieprawidłowych danych sesji lub niezgodnej wersji sesji czyści wyłącznie
+    * stan logowania panelu (nie usuwa wyboru produktu z lab4.php) oraz generuje nowy token CSRF panelu.
+    *
+    * @param PDO $pdoAuth Połączenie PDO do tabeli admin_accounts.
+    * @return bool Zwraca true, gdy sesja administratora jest aktywna i zgodna z bazą; w przeciwnym razie false.
+    */
     function zweryfikujSesjeAdmina(PDO $pdoAuth): bool
     {
         if (!isset($_SESSION['admin_zalogowany']) || $_SESSION['admin_zalogowany'] !== true) {
         return false;
-    }
+        }
 
-    $adminId = $_SESSION['admin_id'] ?? null;
-    $wersjaSesji = $_SESSION['admin_session_version'] ?? null;
+        $adminId = $_SESSION['admin_id'] ?? null;
+        $wersjaSesji = $_SESSION['admin_session_version'] ?? null;
 
-    if (!is_int($adminId) || $adminId <= 0 || !is_int($wersjaSesji) || $wersjaSesji < 1) {
-        wyczyscStanLogowaniaPanelu();
-        $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
-        return false;
-    }
+        if (!is_int($adminId) || $adminId <= 0 || !is_int($wersjaSesji) || $wersjaSesji < 1) {
+            wyczyscStanLogowaniaPanelu();
+            $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
+            return false;
+        }
 
-    $stmt = $pdoAuth->prepare('SELECT session_version FROM admin_accounts WHERE id = :id LIMIT 1');
-    $stmt->execute([':id' => $adminId]);
-    $konto = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt = $pdoAuth->prepare('SELECT session_version FROM admin_accounts WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $adminId]);
+        $konto = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    if ($konto === false || (int)$konto['session_version'] !== $wersjaSesji) {
-        wyczyscStanLogowaniaPanelu();
-        $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
-        return false;
-    }
+        if ($konto === false || (int)$konto['session_version'] !== $wersjaSesji) {
+            wyczyscStanLogowaniaPanelu();
+            $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
+            return false;
+        }
 
-    return true;
+        return true;
     }
 
     function sprawdzCsrf(): bool
@@ -616,7 +616,7 @@
                     $komunikatBledu = 'Nieznana akcja.';
                 }
             }
-            if ($kodStatusu === 200 && czyZalogowany() && $akcja === 'edytuj') {
+            if ($kodStatusu === 200 && $czySesjaAktywna && $akcja === 'edytuj') {
                 $idEdycji = parsujDodatnieId($_GET['id'] ?? null);
                 if ($idEdycji === null) {
                     http_response_code(400);
@@ -632,7 +632,7 @@
                     }
                 }
             }
-            if ($kodStatusu === 200 && czyZalogowany() && $akcja === 'usun') {
+            if ($kodStatusu === 200 && $czySesjaAktywna && $akcja === 'usun') {
                 $idUsuwania = parsujDodatnieId($_GET['id'] ?? null);
                 if ($idUsuwania === null) {
                     http_response_code(400);

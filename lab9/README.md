@@ -17,7 +17,7 @@ Rozbudowa systemu CMS o obsługę poczty SMTP (`PHPMailer` + `Mailpit`), publicz
 
 ## 2. Instalacja zależności (Composer)
 
-W katalogu głównym projektu (`lab8/`) zainstaluj biblioteki zdefiniowane w `composer.json` i `composer.lock` (`phpmailer/phpmailer` oraz `ezyang/htmlpurifier`):
+W katalogu głównym projektu (`lab9/`) zainstaluj biblioteki zdefiniowane w `composer.json` i `composer.lock` (`phpmailer/phpmailer` oraz `ezyang/htmlpurifier`):
 
 ```bash
 composer install
@@ -29,14 +29,15 @@ composer install
 
 ## 3. Odtworzenie bazy danych i plików konfiguracyjnych
 
-1. W **phpMyAdmin** utwórz bazę danych **`moja_strona_lab8`** z kodowaniem `utf8mb4_unicode_ci`.
-2. Zaimportuj kolejno dwa skrypty SQL z katalogu `sql/`:
-   - `sql/seed.sql` - tworzy tabelę `page_list` oraz wypełnia ją podstronami startowymi (w tym opublikowaną stroną `kontakt` ze statusem `1` oraz przykładowym szkicem ze statusem `0`).
+1. W **phpMyAdmin** utwórz bazę danych **`moja_strona_lab9`** z kodowaniem `utf8mb4_unicode_ci`.
+2. Zaimportuj kolejno trzy skrypty SQL z katalogu `sql/`:
+   - `sql/schema.sql` - tworzy tabelę `page_list` wraz z kluczem głównym i unikalnym indeksem na `alias`.
+   - `sql/seed.sql` - wypełnia tabelę `page_list` podstronami startowymi (w tym opublikowaną stroną `kontakt` ze statusem `1` oraz przykładowym szkicem ze statusem `0`).
    - `sql/08_admin.sql` - tworzy tabelę `admin_accounts` w kodowaniu `utf8mb4` (pola resetu `reset_token_hash` i `reset_expires_at` dopuszczają `NULL`).
 3. Utwórz w MySQL trzech dedykowanych użytkowników zgodnie z zasadą najmniejszych uprawnień:
-   - `sklep_user` - wyłącznie `SELECT` na `moja_strona_lab8.page_list`
-   - `sklep_admin` - `SELECT, INSERT, UPDATE, DELETE` na `moja_strona_lab8.page_list`
-   - `sklep_auth` - wyłącznie `SELECT, UPDATE` na `moja_strona_lab8.admin_accounts`
+   - `sklep_user` - wyłącznie `SELECT` na `moja_strona_lab9.page_list`
+   - `sklep_admin` - `SELECT, INSERT, UPDATE, DELETE` na `moja_strona_lab9.page_list`
+   - `sklep_auth` - wyłącznie `SELECT, UPDATE` na `moja_strona_lab9.admin_accounts`
 4. Skopiuj szablony konfiguracyjne i uzupełnij lokalne dane dostępowe (pliki docelowe są wykluczone z repozytorium w `.gitignore`):
    - `cfg.example.php` -> `cfg.php`
    - `cfg_mail.example.php` -> `cfg_mail.php`
@@ -63,17 +64,14 @@ composer install
 
 ### Rozdzielenie połączeń PDO
 * **`$pdo` (`cfg.php`, użytkownik `sklep_user`)** - odczytuje opublikowane podstrony (`SELECT` na `page_list` gdzie `status = 1`) w publicznej części serwisu (`index.php`, `showpage.php`). * **`$pdoAdmin` (`admin/cfg_admin.php`, użytkownik `sklep_admin`)** - zarządza treścią podstron (`SELECT, INSERT, UPDATE, DELETE` na `page_list`) w panelu CMS (`admin/admin.php`).
-* **`$pdoAuth` (`cfg_auth.php`, użytkownik `sklep_auth`)** - obsługuje wyłącznie konto administratora, weryfikację `session_version` oraz proces resetu hasła (`SELECT, UPDATE` na `admin_accounts` w `admin/admin.php`, `contact.php` oraz `reset_hasla.php`).  ### Wspólna wysyłka SMTP i jednorazowy reset hasła * **`wyslijMailSmtp()` (`contact.php`)** - wspólna funkcja wysyłająca wiadomości tekstowe UTF-8 przez PHPMailer i lokalny serwer SMTP z konfiguracji `cfg_mail.php`, wykorzystywana przez formularz kontaktowy (`WyslijMailKontakt()`), przypomnienie hasła (`PrzypomnijHaslo()`) oraz gotowa do użycia w kolejnych powiadomieniach sklepu. * **Jednorazowe użycie linku (`reset_hasla.php`)** - wejście metodą `GET` jedynie sprawdza ważność skrótu SHA-256 bez jego zużycia. Dopiero wysłanie formularza `POST` wykonuje pojedyncze zapytanie `UPDATE` na `$pdoAuth`, które jednocześnie zapisuje nowy `password_hash`, zeruje `reset_token_hash = NULL` i `reset_expires_at = NULL` oraz zwiększa `session_version` o `1` pod warunkiem `WHERE reset_token_hash = :token_hash AND reset_expires_at > UTC_TIMESTAMP()`. Sprawdzenie `$stmtUpdate->rowCount() === 1` gwarantuje, że wyłącznie pierwsze żądanie zakończy się sukcesem (`303`), a każda kolejna próba zwróci `400`.
+* **`$pdoAuth` (`cfg_auth.php`, użytkownik `sklep_auth`)** - obsługuje wyłącznie konto administratora, weryfikację `session_version` oraz proces resetu hasła (`SELECT, UPDATE` na `admin_accounts` w `admin/admin.php`, `contact.php` oraz `reset_hasla.php`).  
+### Wspólna wysyłka SMTP i jednorazowy reset hasła 
+* **`wyslijMailSmtp()` (`contact.php`)** - wspólna funkcja wysyłająca wiadomości tekstowe UTF-8 przez PHPMailer i lokalny serwer SMTP z konfiguracji `cfg_mail.php`, wykorzystywana przez formularz kontaktowy (`WyslijMailKontakt()`), przypomnienie hasła (`PrzypomnijHaslo()`) oraz gotowa do użycia w kolejnych powiadomieniach sklepu. 
+* **Jednorazowe użycie linku (`reset_hasla.php`)** - wejście metodą `GET` jedynie sprawdza ważność skrótu SHA-256 bez jego zużycia. Dopiero wysłanie formularza `POST` wykonuje pojedyncze zapytanie `UPDATE` na `$pdoAuth`, które jednocześnie zapisuje nowy `password_hash`, zeruje `reset_token_hash = NULL` i `reset_expires_at = NULL` oraz zwiększa `session_version` o `1` pod warunkiem `WHERE reset_token_hash = :token_hash AND reset_expires_at > UTC_TIMESTAMP()`. Sprawdzenie `$stmtUpdate->rowCount() === 1` gwarantuje, że wyłącznie pierwsze żądanie zakończy się sukcesem (`303`), a każda kolejna próba zwróci `400`.
 
 ---
 
-## 6. Scenariusze i wyniki prób weryfikacyjnych
-
-
-
----
-
-## 7. Wyniki prób przed zmianami (stan wyjściowy - lab9)
+## 6. Wyniki prób przed zmianami (stan wyjściowy - lab9)
 
 | Próba | Kroki wykonania | Oczekiwany wynik | Wynik przed zmianami | Różnica i przyczyna |
 | :--- | :--- | :--- | :--- | :--- |
@@ -85,7 +83,7 @@ composer install
 
 ---
 
-## 8. Opis zmian z refaktoryzacji (Zadanie 2 - v1.8)
+## 7. Opis zmian z refaktoryzacji (Zadanie 2 - v1.8)
 
 W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reguły PHP-FIG Coding Style: wcięcia po 4 spacje bez tabulatorów, jedna instrukcja w wierszu oraz klamra otwierająca w nowej linii przy jednowierszowej deklaracji funkcji.
 
@@ -99,13 +97,13 @@ W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reg
 
 * Wydzielenie `walidujDaneKontaktu()` oddziela reguły sprawdzania danych formularza od logiki HTTP, sesji i wysyłki SMTP, co ułatwia czytanie i testowanie samej walidacji bez wywoływania mailera.
 * Połączenie `czyZalogowany()` i `zweryfikujSesjeAdmina()` usuwa rozproszenie sprawdzania uprawnień panelu między dwie osobne funkcje i gwarantuje jeden spójny warunek dostępu.
-* Ponieważ w `lab8` funkcja `zweryfikujSesjeAdmina()` istniała już jako osobna procedura weryfikująca `session_version`.
+* Ponieważ w `lab9` funkcja `zweryfikujSesjeAdmina()` istniała już jako osobna procedura weryfikująca `session_version`.
 
 ---
 
-## 9. Przepływ danych (Zadanie 3)
+## 8. Przepływ danych (Zadanie 3)
 
-### 9.1. Cztery główne żądania
+### 8.1. Cztery główne żądania
 
 #### 1. Odczyt podstrony
 * **Metoda i adres:** `GET index.php` lub `GET index.php?idp=<alias>` (np. `GET index.php?idp=filmy`).
@@ -150,7 +148,7 @@ W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reg
 * **Wynik (sukces):** odświeżenie `$_SESSION['csrf_reset']` i przekierowanie `303 See Other` na `admin/admin.php?msg=haslo_zmienione`.
 * **Wynik (błąd):** błędny CSRF zwraca `403`; nieprawidłowy, użyty lub wygasły token (lub `rowCount() !== 1`) zwraca `400` i widok błędu tokenu; błędne hasło zwraca `400` i formularz z komunikatem; wyjątek zapisuje wpis do `logs/app.log` i zwraca `500`.
 
-### 9.2. Podsumowanie weryfikacji bezpieczeństwa odczytów i zapytań
+### 8.2. Podsumowanie weryfikacji bezpieczeństwa odczytów i zapytań
 
 * Wszystkie odczyty `$_GET` i `$_POST` (`index.php`, `contact.php`, `admin/admin.php`, `reset_hasla.php`, `lab4.php`) przed użyciem sprawdzają obecność pola, typ, format i zakres wartości.
 * Pliki PHP dołączane są ze stałych ścieżek (`__DIR__`, `dirname(__DIR__)`), a aliasy służą wyłącznie do wskazywania rekordów w bazie danych.
@@ -162,9 +160,9 @@ W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reg
 
 ---
 
-## 10. Analiza zapytań i użycia LIMIT (Zadanie 4)
+## 9. Analiza zapytań i użycia LIMIT (Zadanie 4)
 
-### 10.1. Trzy wybrane zapytania z kodu
+### 9.1. Trzy wybrane zapytania z kodu
 
 | Zapytanie | Plik | Treść SQL | Ile wierszy ma zwracać / zmieniać | Co to zapewnia |
 | :--- | :--- | :--- | :--- | :--- |
@@ -172,7 +170,7 @@ W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reg
 | **Lista stron w menu** | `index.php` | `SELECT alias, page_title FROM page_list WHERE status = 1 ORDER BY id` | Wszystkie opublikowane wiersze (0 lub więcej) | Warunek `WHERE status = 1` wybiera wyłącznie opublikowane strony; brak `LIMIT` zachowuje pełną listę pozycji w menu, a `ORDER BY id` zapewnia stałą kolejność wyświetlania według klucza głównego. |
 | **Zapis edycji podstrony po ID** | `admin/admin.php` | `UPDATE page_list SET page_title = :page_title, page_content = :page_content, status = :status WHERE id = :id` | 0 lub 1 wiersz | Warunek `WHERE id = :id` z porównaniem równością po kluczu głównym (`PRIMARY KEY (id)`) wskazuje najwyżej jeden konkretny rekord do aktualizacji. |
 
-### 10.2. Plan wykonania `EXPLAIN` (odczyt opublikowanej strony po aliasie)
+### 9.2. Plan wykonania `EXPLAIN` (odczyt opublikowanej strony po aliasie)
 
 Wykonane zapytanie:
 
@@ -197,7 +195,7 @@ Wynik z phpMyAdmin (baza `moja_strona_lab9`):
 
 ---
 
-## 11. Odpowiedzialność plików (Zadanie 5)
+## 10. Odpowiedzialność plików (Zadanie 5)
 
 * **Widok (publiczny, katalog, zasoby):**
   * `index.php` - punkt wejścia dla publicznych podstron, sprawdza alias `idp`, renderuje menu i treść podstrony (lub błędy `404`/`500`).

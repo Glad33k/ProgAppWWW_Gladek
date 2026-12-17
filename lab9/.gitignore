@@ -4,6 +4,13 @@ logs/
 composer.phar
 /vendor/*
 !/vendor/jquery-4.0.0.min.js
-*.example.php
 cfg_mail.php
 cfg_auth.php
+backups/
+dumps/
+*.dump
+*.sql.gz
+*.bak
+*.eml
+*.mbox
+mailpit.db

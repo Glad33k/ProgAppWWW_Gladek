@@ -1,4 +1,4 @@
-# Sklep z piłkami (`sklep-pilkarski-v1.8`) — Laboratorium 9
+# Sklep z piłkami (`sklep-pilkarski-v1.8`) - Laboratorium 9
 
 Rozbudowa systemu CMS o obsługę poczty SMTP (`PHPMailer` + `Mailpit`), publiczny formularz kontaktowy z ochroną CSRF i limitem wysyłki, przeniesienie konta administratora do bazy danych z rozdzieleniem uprawnień PDO oraz bezpieczny, jednorazowy reset hasła przez link.
 
@@ -63,7 +63,7 @@ composer install
 
 ### Rozdzielenie połączeń PDO
 * **`$pdo` (`cfg.php`, użytkownik `sklep_user`)** - odczytuje opublikowane podstrony (`SELECT` na `page_list` gdzie `status = 1`) w publicznej części serwisu (`index.php`, `showpage.php`). * **`$pdoAdmin` (`admin/cfg_admin.php`, użytkownik `sklep_admin`)** - zarządza treścią podstron (`SELECT, INSERT, UPDATE, DELETE` na `page_list`) w panelu CMS (`admin/admin.php`).
-* **`$pdoAuth` (`cfg_auth.php`, użytkownik `sklep_auth`)** - obsługuje wyłącznie konto administratora, weryfikację `session_version` oraz proces resetu hasła (`SELECT, UPDATE` na `admin_accounts` w `admin/admin.php`, `contact.php` oraz `reset_hasla.php`).  ### Wspólna wysyłka SMTP i jednorazowy reset hasła * **`wyslijMailSmtp()` (`contact.php`)** — wspólna funkcja wysyłająca wiadomości tekstowe UTF-8 przez PHPMailer i lokalny serwer SMTP z konfiguracji `cfg_mail.php`, wykorzystywana przez formularz kontaktowy (`WyslijMailKontakt()`), przypomnienie hasła (`PrzypomnijHaslo()`) oraz gotowa do użycia w kolejnych powiadomieniach sklepu. * **Jednorazowe użycie linku (`reset_hasla.php`)** — wejście metodą `GET` jedynie sprawdza ważność skrótu SHA-256 bez jego zużycia. Dopiero wysłanie formularza `POST` wykonuje pojedyncze zapytanie `UPDATE` na `$pdoAuth`, które jednocześnie zapisuje nowy `password_hash`, zeruje `reset_token_hash = NULL` i `reset_expires_at = NULL` oraz zwiększa `session_version` o `1` pod warunkiem `WHERE reset_token_hash = :token_hash AND reset_expires_at > UTC_TIMESTAMP()`. Sprawdzenie `$stmtUpdate->rowCount() === 1` gwarantuje, że wyłącznie pierwsze żądanie zakończy się sukcesem (`303`), a każda kolejna próba zwróci `400`.
+* **`$pdoAuth` (`cfg_auth.php`, użytkownik `sklep_auth`)** - obsługuje wyłącznie konto administratora, weryfikację `session_version` oraz proces resetu hasła (`SELECT, UPDATE` na `admin_accounts` w `admin/admin.php`, `contact.php` oraz `reset_hasla.php`).  ### Wspólna wysyłka SMTP i jednorazowy reset hasła * **`wyslijMailSmtp()` (`contact.php`)** - wspólna funkcja wysyłająca wiadomości tekstowe UTF-8 przez PHPMailer i lokalny serwer SMTP z konfiguracji `cfg_mail.php`, wykorzystywana przez formularz kontaktowy (`WyslijMailKontakt()`), przypomnienie hasła (`PrzypomnijHaslo()`) oraz gotowa do użycia w kolejnych powiadomieniach sklepu. * **Jednorazowe użycie linku (`reset_hasla.php`)** - wejście metodą `GET` jedynie sprawdza ważność skrótu SHA-256 bez jego zużycia. Dopiero wysłanie formularza `POST` wykonuje pojedyncze zapytanie `UPDATE` na `$pdoAuth`, które jednocześnie zapisuje nowy `password_hash`, zeruje `reset_token_hash = NULL` i `reset_expires_at = NULL` oraz zwiększa `session_version` o `1` pod warunkiem `WHERE reset_token_hash = :token_hash AND reset_expires_at > UTC_TIMESTAMP()`. Sprawdzenie `$stmtUpdate->rowCount() === 1` gwarantuje, że wyłącznie pierwsze żądanie zakończy się sukcesem (`303`), a każda kolejna próba zwróci `400`.
 
 ---
 
@@ -73,7 +73,7 @@ composer install
 
 ---
 
-## 7. Wyniki prób przed zmianami (stan wyjściowy — lab9)
+## 7. Wyniki prób przed zmianami (stan wyjściowy - lab9)
 
 | Próba | Kroki wykonania | Oczekiwany wynik | Wynik przed zmianami | Różnica i przyczyna |
 | :--- | :--- | :--- | :--- | :--- |
@@ -85,7 +85,7 @@ composer install
 
 ---
 
-## 8. Opis zmian z refaktoryzacji (Zadanie 2 — v1.8)
+## 8. Opis zmian z refaktoryzacji (Zadanie 2 - v1.8)
 
 W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reguły PHP-FIG Coding Style: wcięcia po 4 spacje bez tabulatorów, jedna instrukcja w wierszu oraz klamra otwierająca w nowej linii przy jednowierszowej deklaracji funkcji.
 
@@ -100,3 +100,62 @@ W zmienianych plikach (`contact.php`, `admin/admin.php`) zastosowano wybrane reg
 * Wydzielenie `walidujDaneKontaktu()` oddziela reguły sprawdzania danych formularza od logiki HTTP, sesji i wysyłki SMTP, co ułatwia czytanie i testowanie samej walidacji bez wywoływania mailera.
 * Połączenie `czyZalogowany()` i `zweryfikujSesjeAdmina()` usuwa rozproszenie sprawdzania uprawnień panelu między dwie osobne funkcje i gwarantuje jeden spójny warunek dostępu.
 * Ponieważ w `lab8` funkcja `zweryfikujSesjeAdmina()` istniała już jako osobna procedura weryfikująca `session_version`.
+
+---
+
+## 9. Przepływ danych (Zadanie 3)
+
+### 9.1. Cztery główne żądania
+
+#### 1. Odczyt podstrony
+* **Metoda i adres:** `GET index.php` lub `GET index.php?idp=<alias>` (np. `GET index.php?idp=filmy`).
+* **Pola wejściowe:** `$_GET['idp']` (opcjonalne).
+* **Funkcja/logika sprawdzająca dane:** logika w `index.php` - gdy brak `idp` lub jest pusty (`''`), ustawia alias `'glowna'`; w przeciwnym razie sprawdza typ i format wyrażeniem `/^[a-z0-9-]{1,20}$/`. Pliki PHP dołączane są ze stałych ścieżek (`__DIR__`).
+* **Operacja na bazie lub poczcie:** zapytanie `$pdo->query('SELECT alias, page_title FROM page_list WHERE status = 1 ORDER BY id')` dla menu oraz `PokazPodstrone($pdo, $aktywnyIdp)` w `showpage.php` (`SELECT id, page_title, page_content FROM page_list WHERE alias = :alias AND status = 1 LIMIT 1` przez `prepare()` i `execute()`). Brak wysyłki poczty.
+* **Wynik (sukces):** HTTP `200`, wyświetlenie strony z tytułem zakodowanym przez `htmlspecialchars()` oraz treścią `page_content` (oczyszczoną wcześniej przy zapisie przez HTML Purifier).
+* **Wynik (błąd):** nieprawidłowy alias lub brak opublikowanego rekordu (`null`) zwraca HTTP `404` z komunikatem błędu; wyjątek serwera zapisuje wpis do `logs/app.log` i zwraca HTTP `500`.
+
+#### 2. Zapis edycji w CMS
+* **Metoda i adres:** `POST admin/admin.php`.
+* **Pola wejściowe:** `$_POST['csrf_token']`, `$_POST['akcja']` (`edytuj`), `$_POST['id']`, `$_POST['page_title']`, `$_POST['page_content']`, opcjonalnie `$_POST['status']` (`'1'` lub brak).
+* **Funkcje sprawdzające dane i uprawnienia:**
+  * `sprawdzCsrf()` - obecność, typ `string` i zgodność `csrf_token` z `$_SESSION['csrf_admin']` przez `hash_equals()`.
+  * `zweryfikujSesjeAdmina($pdoAuth)` - stan zalogowania oraz zgodność `session_version` z tabelą `admin_accounts`.
+  * `parsujDodatnieId()` - sprawdzenie `id` wyrażeniem `/^[1-9][0-9]*$/` oraz `FILTER_VALIDATE_INT`.
+  * `walidujDanePodstrony($_POST)` - typy `string`, długość tytułu (1–255 znaków UTF-8), wartość `status` (`null` → `0`, `'1'` → `1`), oczyszczenie treści przez `oczyscHtml()` (HTML Purifier) i długość po oczyszczeniu (1–60 000 bajtów UTF-8). Dodatkowo blokada wyłączenia podstrony o aliasie `glowna`.
+* **Operacja na bazie lub poczcie:** na połączeniu `$pdoAdmin` (`prepare()` i `execute()`) najpierw `SELECT id, alias FROM page_list WHERE id = :id LIMIT 1`, a następnie `UPDATE page_list SET page_title = :page_title, page_content = :page_content, status = :status WHERE id = :id`. Brak wysyłki poczty.
+* **Wynik (sukces):** przekierowanie `303 See Other` na `admin.php?msg=zapisano`, po czym `GET` (`200`) pokazuje komunikat potwierdzenia.
+* **Wynik (błąd):** błędny token CSRF lub brak aktywnej sesji zwraca `403`; błędne `id` lub błąd walidacji zwraca `400` (formularz zachowuje wpisane wartości kodowane przez `htmlspecialchars()`); brak rekordu zwraca `404`; próba wyłączenia `glowna` zwraca `409`; wyjątek zapisuje wpis do `logs/app.log` i zwraca `500`.
+
+#### 3. Wysyłka formularza kontaktowego
+* **Metoda i adres:** `POST index.php?idp=kontakt`.
+* **Pola wejściowe:** `$_POST['csrf_token']`, `$_POST['email']`, `$_POST['temat']`, `$_POST['tresc']`.
+* **Funkcje sprawdzające dane:**
+  * `sprawdzCsrfKontakt()` - zgodność `csrf_token` z `$_SESSION['csrf_kontakt']` przez `hash_equals()`.
+  * Kontrola limitu czasu w `WyslijMailKontakt()` - sprawdza, czy od `$_SESSION['ostatnia_proba_kontakt']` minęło 30 sekund.
+  * `walidujDaneKontaktu($rawEmail, $rawTemat, $rawTresc)` - sprawdzenie typów `string`, przycięcie białych znaków, format adresu e-mail (`FILTER_VALIDATE_EMAIL`), długość tematu (3–120 znaków UTF-8) i treści (10–2000 znaków UTF-8).
+* **Operacja na bazie lub poczcie:** brak zapisu do bazy. Wysyłka wiadomości tekstowej UTF-8 przez `wyslijMailSmtp()` (`PHPMailer` + konfiguracja z `cfg_mail.php`). Nadawca (`from_address`, `from_name`) i odbiorca (`contact_to`) pochodzą wyłącznie z konfiguracji; zwalidowany e-mail klienta służy wyłącznie jako `Reply-To` (i pojawia się w treści), a temat nagłówka maila jest stały.
+* **Wynik (sukces):** zapis znacznika czasu w `$_SESSION['ostatnia_proba_kontakt']`, przekierowanie `303 See Other` na `index.php?idp=kontakt&wyslano=1`, następnie `GET` (`200`) pokazuje potwierdzenie wysyłki.
+* **Wynik (błąd):** błędny CSRF zwraca `403`; zbyt szybka ponowna próba zwraca `429`; błąd walidacji zwraca `400` z komunikatem i zachowanymi wartościami w polach (`htmlspecialchars()`); awaria SMTP zapisuje błąd do `logs/app.log` i zwraca `503`.
+
+#### 4. Ustawienie nowego hasła
+* **Metoda i adres:** `POST reset_hasla.php` (formularz otwierany wcześniej przez `GET reset_hasla.php?token=<64 znaki hex>`).
+* **Pola wejściowe:** `$_POST['akcja']` (`ustaw_haslo`), `$_POST['csrf_token']`, `$_POST['token']`, `$_POST['haslo']`, `$_POST['haslo_powtorz']`.
+* **Funkcje sprawdzające dane:**
+  * Porównanie `csrf_token` z `$_SESSION['csrf_reset']` przez `hash_equals()`.
+  * `czyPoprawnyFormatTokenu($rawToken)` - typ `string` oraz format `/^[0-9a-f]{64}$/`.
+  * `czyTokenAktywnyWBazie($pdoAuth, $rawToken)` - sprawdzenie skrótu SHA-256 i ważności (`reset_expires_at > UTC_TIMESTAMP()`) w `admin_accounts`.
+  * Walidacja haseł - typy `string`, min. 12 znaków UTF-8, maks. 72 bajty, identyczność obu pól.
+* **Operacja na bazie lub poczcie:** pojedyncze zapytanie `UPDATE` na `$pdoAuth` (`prepare()` i `execute()`), które ustawia nowy `password_hash`, czyści `reset_token_hash = NULL` oraz `reset_expires_at = NULL` i zwiększa `session_version = session_version + 1` pod warunkiem `WHERE reset_token_hash = :token_hash AND reset_expires_at > UTC_TIMESTAMP()`. Następnie sprawdzane jest `$stmtUpdate->rowCount() === 1`. Brak wysyłki poczty na tym etapie.
+* **Wynik (sukces):** odświeżenie `$_SESSION['csrf_reset']` i przekierowanie `303 See Other` na `admin/admin.php?msg=haslo_zmienione`.
+* **Wynik (błąd):** błędny CSRF zwraca `403`; nieprawidłowy, użyty lub wygasły token (lub `rowCount() !== 1`) zwraca `400` i widok błędu tokenu; błędne hasło zwraca `400` i formularz z komunikatem; wyjątek zapisuje wpis do `logs/app.log` i zwraca `500`.
+
+### 9.2. Podsumowanie weryfikacji bezpieczeństwa odczytów i zapytań
+
+* Wszystkie odczyty `$_GET` i `$_POST` (`index.php`, `contact.php`, `admin/admin.php`, `reset_hasla.php`, `lab4.php`) przed użyciem sprawdzają obecność pola, typ, format i zakres wartości.
+* Pliki PHP dołączane są ze stałych ścieżek (`__DIR__`, `dirname(__DIR__)`), a aliasy służą wyłącznie do wskazywania rekordów w bazie danych.
+* Zapisy przez `POST` wymagające uprawnień (`dodaj`, `edytuj`, `usun` w `admin/admin.php`) weryfikują sesję oraz `session_version` i sprawdzają zgodność tokenu CSRF z sesją.
+* Zapytania z danymi od użytkownika wiążą parametry przez `prepare()` i `execute()`.
+* Zwykły tekst w HTML jest kodowany przez `htmlspecialchars()`, a treść HTML edytowana w CMS jest oczyszczana przez HTML Purifier (`oczyscHtml()`).
+* W formularzu kontaktowym pola `From` i `To` pochodzą z `cfg_mail.php`, a zwalidowany e-mail klienta trafia wyłącznie do nagłówka `Reply-To`.
+* Otwarcie linku resetującego metodą `GET` tylko sprawdza format i ważność tokenu (zapytanie `SELECT`) i go nie zużywa; token jest unieważniany dopiero pojedynczym zapytaniem `UPDATE` przy żądaniu `POST`.

@@ -124,6 +124,10 @@ header('Cache-Control: no-store');
         } else {
             if (isset($_GET['token'])) {
                 $rawToken = $_GET['token'];
+                // Samo otwarcie linku przez GET tylko weryfikuje format i ważność tokenu w bazie (SELECT),
+                // bez jego usuwania. Dzięki temu przypadkowe podglądy linku (np. przez klienta poczty
+                // lub ponowne odświeżenie formularza) nie unieważniają kodu — zużywa go dopiero POST
+                // przez pojedyncze zapytanie UPDATE ustawiające reset_token_hash i reset_expires_at na NULL.
                 if (czyPoprawnyFormatTokenu($rawToken) && czyTokenAktywnyWBazie($pdoAuth, $rawToken)) {
                     $widok = 'nowe_haslo';
                     $tokenResetu = $rawToken;

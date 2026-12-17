@@ -216,3 +216,15 @@ Wynik z phpMyAdmin (baza `moja_strona_lab9`):
 * **Wysyłka poczty:**
   * `cfg_mail.php` - lokalna konfiguracja SMTP (host, port, adresy nadawcy i odbiorcy oraz `base_url`; wykluczone w `.gitignore`).
   * `contact.php` - wspólna wysyłka SMTP (`wyslijMailSmtp()`), formularz kontaktowy (`PokazKontakt()`, `walidujDaneKontaktu()`, `WyslijMailKontakt()`) oraz wysyłka linku resetującego (`PrzypomnijHaslo()`).
+
+  ---
+
+## 12. Wyniki prób po zmianach (v1.8)
+
+| Próba | Kroki wykonania | Oczekiwany wynik | Wynik po zmianach | Różnica i przyczyna |
+| :--- | :--- | :--- | :--- | :--- |
+| **Widoki i katalog** | Otwarcie strony głównej, podstrony Filmy, test AJAX (`status.php`), wejście na nieznany alias (`?idp=nieistnieje`), filtrowanie i zapis wyboru w `lab4.php`. | Strona główna, Filmy, style i AJAX do `status.php` działają. Nieznany alias daje `404`. Katalog filtruje produkty i zapamiętuje wybór. | Zgodny z oczekiwanym (`status.php` zwraca `PHP działa`, nieznany alias daje `404`, katalog filtruje i zapamiętuje wybór). | Brak różnic. |
+| **Edycja i dostęp do CMS** | Edycja i zapis szkicu (`id=5`), sprawdzenie menu przed i po publikacji, wylogowanie i ponowne otwarcie adresu edycji. | Zapis treści szkicu działa. Strona pojawia się w menu dopiero po publikacji. Po wylogowaniu ten sam adres edycji nie pokazuje formularza. | Zgodny z oczekiwanym. | Brak różnic. |
+| **Kontakt i poczta** | Wysłanie poprawnego zgłoszenia (`POST`), odświeżenie (`F5`), zatrzymanie Mailpit, odczekanie 30 s i ponowna wysyłka, ponowne uruchomienie Mailpit. | Poprawne zgłoszenie daje `303` i jedną wiadomość w Mailpit. Odświeżenie nie ponawia wysyłki. Przy wyłączonym Mailpit po upływie limitu zwraca `503`. | Zgodny z oczekiwanym (`303` i 1 wiadomość, `F5` bez duplikatu, `503` przy wyłączonym Mailpit). | Brak różnic. |
+| **Reset hasła i sesja** | Zalogowanie i zapis wyboru w `lab4.php` w profilu 1; reset hasła w profilu 2, ponowne użycie zużytego linku, logowanie nowym hasłem; odświeżenie profilu 1. | Użyty link daje `400`, nowe hasło działa. W pierwszym profilu po odświeżeniu dostęp do panelu znika, wybór w katalogu zostaje. | Zgodny z oczekiwanym. | Brak różnic. |
+| **Błąd danych przy edycji** | W zalogowanym panelu otwarcie adresu `admin/admin.php?akcja=edytuj&id=0` i sprawdzenie `page_list`. | Serwer odrzuca identyfikator kodem `400`. Treści w bazie pozostają bez zmian. | Zgodny z oczekiwanym (kod `400`, brak zmian w bazie). | Brak różnic. |

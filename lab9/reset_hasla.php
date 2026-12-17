@@ -222,7 +222,7 @@ header('Cache-Control: no-store');
         <?php endif; ?>
     </main>
     <footer>
-        <p>Identyfikator projektu: sklep-pilkarski-v1.7</p>
+        <p>Identyfikator projektu: sklep-pilkarski-v1.8</p>
     </footer>
 </body>
 </html>

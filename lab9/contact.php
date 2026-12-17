@@ -92,6 +92,82 @@ function PokazKontakt(array $stan = []): void
     <?php
 }
 
+/**
+ * Sprawdza typy, format i długość pól formularza kontaktowego bez wysyłki poczty i bez zmiany kodu HTTP.
+ *
+ * @param mixed $rawEmail Surowa wartość pola email z żądania POST.
+ * @param mixed $rawTemat Surowa wartość pola temat z żądania POST.
+ * @param mixed $rawTresc Surowa wartość pola tresc z żądania POST.
+ * @return array Tablica z kluczami: ok (bool), blad (string) oraz wartosci (array: email, temat, tresc).
+ */
+function walidujDaneKontaktu($rawEmail, $rawTemat, $rawTresc): array
+{
+    $wartosci = [
+        'email' => is_string($rawEmail) ? $rawEmail : '',
+        'temat' => is_string($rawTemat) ? $rawTemat : '',
+        'tresc' => is_string($rawTresc) ? $rawTresc : '',
+    ];
+
+    if (!is_string($rawEmail) || !is_string($rawTemat) || !is_string($rawTresc)) {
+        return [
+            'ok' => false,
+            'blad' => 'Nieprawidłowy format danych formularza.',
+            'wartosci' => $wartosci,
+        ];
+    }
+
+    $email = trim($rawEmail);
+    $temat = trim($rawTemat);
+    $tresc = trim($rawTresc);
+
+    $wartosci = [
+        'email' => $email,
+        'temat' => $temat,
+        'tresc' => $tresc,
+    ];
+
+    if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return [
+            'ok' => false,
+            'blad' => 'Podaj poprawny adres e-mail.',
+            'wartosci' => $wartosci,
+        ];
+    }
+
+    $dlugoscTematu = mb_strlen($temat, 'UTF-8');
+    if ($dlugoscTematu < 3 || $dlugoscTematu > 120) {
+        return [
+            'ok' => false,
+            'blad' => 'Temat musi mieć od 3 do 120 znaków.',
+            'wartosci' => $wartosci,
+        ];
+    }
+
+    $dlugoscTresci = mb_strlen($tresc, 'UTF-8');
+    if ($dlugoscTresci < 10 || $dlugoscTresci > 2000) {
+        return [
+            'ok' => false,
+            'blad' => 'Treść wiadomości musi mieć od 10 do 2000 znaków.',
+            'wartosci' => $wartosci,
+        ];
+    }
+
+    return [
+        'ok' => true,
+        'blad' => '',
+        'wartosci' => $wartosci,
+    ];
+}
+
+/**
+ * Obsługuje wysyłkę formularza kontaktowego: sprawdza token CSRF, limit czasu oraz wynik walidacji danych, po czym wysyła wiadomość przez SMTP.
+ *
+ * Skutek uboczny: ustawia kod HTTP (403/429/400/503), przy błędzie SMTP zapisuje wpis do logs/app.log,
+ * a przy sukcesie zapisuje czas wysyłki w sesji, wysyła wiadomość e-mail i przekierowuje kodem 303 (kończąc skrypt).
+ *
+ * @param array $konfiguracjaMail Konfiguracja SMTP oraz adresy nadawcy i odbiorcy z cfg_mail.php.
+ * @return array Tablica stanu formularza (sukces, blad, wartosci) zwracana w przypadku błędu.
+ */
 function WyslijMailKontakt(array $konfiguracjaMail): array
 {
     $rawEmail = $_POST['email'] ?? null;
@@ -123,54 +199,20 @@ function WyslijMailKontakt(array $konfiguracjaMail): array
         ];
     }
 
-    if (!is_string($rawEmail) || !is_string($rawTemat) || !is_string($rawTresc)) {
+    $walidacja = walidujDaneKontaktu($rawEmail, $rawTemat, $rawTresc);
+    if (!$walidacja['ok']) {
         http_response_code(400);
         return [
             'sukces' => false,
-            'blad' => 'Nieprawidłowy format danych formularza.',
-            'wartosci' => $wartosciFormularza,
+            'blad' => $walidacja['blad'],
+            'wartosci' => $walidacja['wartosci'],
         ];
     }
 
-    $email = trim($rawEmail);
-    $temat = trim($rawTemat);
-    $tresc = trim($rawTresc);
-
-    $wartosciFormularza = [
-        'email' => $email,
-        'temat' => $temat,
-        'tresc' => $tresc,
-    ];
-
-    if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-        http_response_code(400);
-        return [
-            'sukces' => false,
-            'blad' => 'Podaj poprawny adres e-mail.',
-            'wartosci' => $wartosciFormularza,
-        ];
-    }
-
-    $dlugoscTematu = mb_strlen($temat, 'UTF-8');
-    if ($dlugoscTematu < 3 || $dlugoscTematu > 120) {
-        http_response_code(400);
-        return [
-            'sukces' => false,
-            'blad' => 'Temat musi mieć od 3 do 120 znaków.',
-            'wartosci' => $wartosciFormularza,
-        ];
-    }
-
-    $dlugoscTresci = mb_strlen($tresc, 'UTF-8');
-    if ($dlugoscTresci < 10 || $dlugoscTresci > 2000) {
-        http_response_code(400);
-        return [
-            'sukces' => false,
-            'blad' => 'Treść wiadomości musi mieć od 10 do 2000 znaków.',
-            'wartosci' => $wartosciFormularza,
-        ];
-    }
-
+    $wartosciFormularza = $walidacja['wartosci'];
+    $email = $wartosciFormularza['email'];
+    $temat = $wartosciFormularza['temat'];
+    $tresc = $wartosciFormularza['tresc'];
 
     $trescWiadomosci = "Adres nadawcy (Reply-To): {$email}\n"
         . "Temat klienta: {$temat}\n\n"

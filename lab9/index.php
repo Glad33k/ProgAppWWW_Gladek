@@ -14,7 +14,7 @@
         $_SESSION['csrf_kontakt'] = bin2hex(random_bytes(32));
     }
 
-    $idProjektu = "sklep-pilkarski-v1.7";
+    $idProjektu = "sklep-pilkarski-v1.8";
     $pozycjeMenu = [];
     $aktywnyIdp = null;
     $trescPodstrony = null;

@@ -24,11 +24,6 @@
         error_log($wpis, 3, $katalogLogow . '/app.log');
     }
 
-    function czyZalogowany(): bool
-    {
-        return isset($_SESSION['admin_zalogowany']) && $_SESSION['admin_zalogowany'] === true;
-    }
-
     function wyczyscStanLogowaniaPanelu(): void
     {
         unset(
@@ -38,29 +33,41 @@
         );
     }
 
-    function zweryfikujSesjeAdmina(PDO $pdoAuth): void
+    /**
+ * Sprawdza, czy administrator jest zalogowany i czy session_version w sesji zgadza się z bazą danych.
+ *
+ * Skutek uboczny: przy nieprawidłowych danych sesji lub niezgodnej wersji sesji czyści wyłącznie
+ * stan logowania panelu (nie usuwa wyboru produktu z lab4.php) oraz generuje nowy token CSRF panelu.
+ *
+ * @param PDO $pdoAuth Połączenie PDO do tabeli admin_accounts.
+ * @return bool Zwraca true, gdy sesja administratora jest aktywna i zgodna z bazą; w przeciwnym razie false.
+ */
+    function zweryfikujSesjeAdmina(PDO $pdoAuth): bool
     {
-        if (!czyZalogowany()) {
-            return;
-        }
+        if (!isset($_SESSION['admin_zalogowany']) || $_SESSION['admin_zalogowany'] !== true) {
+        return false;
+    }
 
-        $adminId = $_SESSION['admin_id'] ?? null;
-        $wersjaSesji = $_SESSION['admin_session_version'] ?? null;
+    $adminId = $_SESSION['admin_id'] ?? null;
+    $wersjaSesji = $_SESSION['admin_session_version'] ?? null;
 
-        if (!is_int($adminId) || $adminId <= 0 || !is_int($wersjaSesji) || $wersjaSesji < 1) {
-            wyczyscStanLogowaniaPanelu();
-            $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
-            return;
-        }
+    if (!is_int($adminId) || $adminId <= 0 || !is_int($wersjaSesji) || $wersjaSesji < 1) {
+        wyczyscStanLogowaniaPanelu();
+        $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
+        return false;
+    }
 
-        $stmt = $pdoAuth->prepare('SELECT session_version FROM admin_accounts WHERE id = :id LIMIT 1');
-        $stmt->execute([':id' => $adminId]);
-        $konto = $stmt->fetch(PDO::FETCH_ASSOC);
+    $stmt = $pdoAuth->prepare('SELECT session_version FROM admin_accounts WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $adminId]);
+    $konto = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if ($konto === false || (int)$konto['session_version'] !== $wersjaSesji) {
-            wyczyscStanLogowaniaPanelu();
-            $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
-        }
+    if ($konto === false || (int)$konto['session_version'] !== $wersjaSesji) {
+        wyczyscStanLogowaniaPanelu();
+        $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
+        return false;
+    }
+
+    return true;
     }
 
     function sprawdzCsrf(): bool
@@ -411,6 +418,7 @@
     $idUsuwania = null;
     $daneFormularzaEdycji = null;
     $daneFormularzaDodawania = null;
+    $czySesjaAktywna = false;
 
     if (isset($_GET['msg']) && is_string($_GET['msg'])) {
         if ($_GET['msg'] === 'zalogowano') {
@@ -424,15 +432,15 @@
         } elseif ($_GET['msg'] === 'usunieto') {
             $komunikatSukcesu = 'Usunięto podstronę.';
         } elseif ($_GET['msg'] === 'haslo_zmienione') {
-    $komunikatSukcesu = 'Hasło zostało zmienione. Zaloguj się nowym hasłem.';
-}
+            $komunikatSukcesu = 'Hasło zostało zmienione. Zaloguj się nowym hasłem.';
+        }
     }
 
     try {
         require_once __DIR__ . '/cfg_admin.php';
         require_once dirname(__DIR__) . '/cfg_auth.php';
 
-        zweryfikujSesjeAdmina($pdoAuth);
+        $czySesjaAktywna = zweryfikujSesjeAdmina($pdoAuth);
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!sprawdzCsrf()) {
@@ -477,7 +485,8 @@
                     $_SESSION['csrf_admin'] = bin2hex(random_bytes(32));
                     header('Location: admin.php?msg=wylogowano', true, 303);
                     exit;
-                } elseif (!czyZalogowany()) {
+                } elseif (!zweryfikujSesjeAdmina($pdoAuth)) {
+                    $czySesjaAktywna = false;
                     http_response_code(403);
                     $kodStatusu = 403;
                     $komunikatBledu = 'Brak uprawnień do wykonania tej operacji.';
@@ -645,6 +654,7 @@
         http_response_code(500);
         $kodStatusu = 500;
         $komunikatBledu = 'Wystąpił wewnętrzny błąd serwera.';
+        $czySesjaAktywna = false;
     }
 ?>
 <!DOCTYPE html>
@@ -662,7 +672,7 @@
             <h1>Panel CMS</h1>
             <button type="button" id="przycisk-motyw" aria-pressed="false">Ciemny motyw</button>
         </div>
-        <?php if (czyZalogowany() && $kodStatusu !== 500): ?>
+        <?php if ($czySesjaAktywna && $kodStatusu !== 500): ?>
             <div class="nawigacja">
                 <nav>
                     <ul>
@@ -689,7 +699,7 @@
                 <p role="alert"><?php echo htmlspecialchars($komunikatBledu, ENT_QUOTES, 'UTF-8'); ?></p>
                 <p><a href="admin.php">Powrót do panelu</a> | <a href="../index.php">Wróć do sklepu</a></p>
             </section>
-        <?php elseif (!czyZalogowany()): ?>
+        <?php elseif (!$czySesjaAktywna): ?>
             <?php FormularzLogowania($komunikatBledu); ?>
         <?php else: ?>
             <?php
@@ -718,7 +728,7 @@
         <?php endif; ?>
     </main>
     <footer>
-        <p>Identyfikator projektu: sklep-pilkarski-v1.7</p>
+        <p>Identyfikator projektu: sklep-pilkarski-v1.8</p>
     </footer>
 </body>
 </html>
